@@ -7,6 +7,13 @@ import (
 	"testing"
 )
 
+func TestScannerDNSOptionsUsesOnlyApprovedResolver(t *testing.T) {
+	want := []string{"udp:223.5.5.5:53"}
+	if got := scannerDNSOptions().BaseResolvers; !reflect.DeepEqual(got, want) {
+		t.Fatalf("scannerDNSOptions().BaseResolvers = %v, want %v", got, want)
+	}
+}
+
 func TestKsubdomainVerifyArgs(t *testing.T) {
 	tests := []struct {
 		name        string

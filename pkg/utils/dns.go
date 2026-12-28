@@ -10,6 +10,13 @@ package utils
 import (
 	"context"
 	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
 	"github.com/Autumn-27/ScopeSentry-Scan/internal/global"
 	"github.com/Autumn-27/ScopeSentry-Scan/internal/types"
 	"github.com/Autumn-27/ScopeSentry-Scan/pkg/logger"
@@ -17,13 +24,6 @@ import (
 	"github.com/projectdiscovery/dnsx/libs/dnsx"
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/retryabledns"
-	"math"
-	"net"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strings"
-	"time"
 )
 
 type DnsTools struct {
@@ -32,26 +32,23 @@ type DnsTools struct {
 
 var DNS *DnsTools
 
-var DefaultResolvers = []string{
-	"udp:1.1.1.1:53",         // Cloudflare
-	"udp:1.0.0.1:53",         // Cloudflare
-	"udp:8.8.8.8:53",         // Google
-	"udp:8.8.4.4:53",         // Google
-	"udp:9.9.9.9:53",         // Quad9
-	"udp:149.112.112.112:53", // Quad9
-	"udp:208.67.222.222:53",  // Open DNS
-	"udp:208.67.220.220:53",  // Open DNS
-}
+const approvedDNSResolver = "223.5.5.5"
 
-func InitializeDnsTools() {
-	var DefaultOptions = dnsx.Options{
-		BaseResolvers:     DefaultResolvers,
+// DefaultResolvers remains exported for compatibility with existing plugins.
+var DefaultResolvers = []string{"udp:" + approvedDNSResolver + ":53"}
+
+func scannerDNSOptions() dnsx.Options {
+	return dnsx.Options{
+		BaseResolvers:     []string{"udp:" + approvedDNSResolver + ":53"},
 		MaxRetries:        3,
 		QuestionTypes:     []uint16{miekgdns.TypeA},
 		TraceMaxRecursion: math.MaxUint16,
 		Hostsfile:         true,
 	}
-	dnsClient, err := dnsx.New(DefaultOptions)
+}
+
+func InitializeDnsTools() {
+	dnsClient, err := dnsx.New(scannerDNSOptions())
 	if err != nil {
 		gologger.Error().Msg(fmt.Sprintf("DNS initialize error: %v", err))
 		return
@@ -203,8 +200,8 @@ func ksubdomainResolverFile(resolverFile ...string) (string, error) {
 		return "", fmt.Errorf("read resolver file %q: %w", path, err)
 	}
 	resolvers := strings.Fields(string(content))
-	if len(resolvers) != 1 || net.ParseIP(resolvers[0]) == nil || resolvers[0] != "223.5.5.5" {
-		return "", fmt.Errorf("resolver file %q must contain only the approved resolver 223.5.5.5", path)
+	if len(resolvers) != 1 || resolvers[0] != approvedDNSResolver {
+		return "", fmt.Errorf("resolver file %q must contain only the approved resolver %s", path, approvedDNSResolver)
 	}
 	return path, nil
 }
