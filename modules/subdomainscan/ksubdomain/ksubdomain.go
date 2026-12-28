@@ -240,14 +240,18 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 	subdomainVerificationResult := make(chan string, 100)
 	go utils.DNS.KsubdomainVerify(rawSubdomain, subdomainVerificationResult, time.Duration(executionTimeout)*time.Minute, ctx, resolverFile)
 	verificationCount := 0
+	parsedCount := 0
+	wildcardFilteredCount := 0
 	// 读取结果
 	for result := range subdomainVerificationResult {
 		subdomainResult := utils.DNS.KsubdomainResultToStruct(result)
 		if subdomainResult.Host != "" {
+			parsedCount++
 			// wildcardDNSRecords记录的是生成的随机域名的解析结果，如果大于2，认为是存在泛解析，将此解析ip跳过
 			if wildcardDNSRecordsLen >= 2 {
 				// 如果subdomainResult.IP中的某个IP存在于泛解析记录中，跳过
 				if isIPInWildcard(subdomainResult.IP, wildcardSubdomainResults) {
+					wildcardFilteredCount++
 					// 发现存在泛解析记录中的IP，跳过该结果
 					logger.SlogWarnLocal(fmt.Sprintf("%v 发现泛解析域名, 子域名: %v  IP: %v", target, subdomainResult.Host, subdomainResult.IP))
 					continue
@@ -262,7 +266,7 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 			logger.SlogErrorLocal(result)
 		}
 	}
-	logger.SlogInfoLocal(fmt.Sprintf("%v plugin result: %v original quantity: %v verification quantity: %v", p.GetName(), target, len(rawSubdomain), verificationCount))
+	logger.SlogInfoLocal(fmt.Sprintf("%v plugin result: %v original quantity: %v verification quantity: %v parsed=%d wildcard_filtered=%d", p.GetName(), target, len(rawSubdomain), verificationCount, parsedCount, wildcardFilteredCount))
 
 	return nil, nil
 }

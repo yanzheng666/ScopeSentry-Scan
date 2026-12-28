@@ -8,10 +8,13 @@
 package utils
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -121,16 +124,21 @@ func (d *DnsTools) DNSdataToSubdomainResult(dnsData *retryabledns.DNSData) types
 
 // KsubdomainVerify 利用Ksubdomain对域名进行验证
 func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout time.Duration, externalCtx context.Context, resolverFile ...string) {
+	defer close(result)
+	sendError := func(message string) {
+		select {
+		case result <- message:
+		case <-externalCtx.Done():
+		}
+	}
 	resolverPath, err := ksubdomainResolverFile(resolverFile...)
 	if err != nil {
-		result <- fmt.Sprintf("KsubdomainVerify resolver configuration error: %v", err)
-		close(result)
+		sendError(fmt.Sprintf("KsubdomainVerify resolver configuration error: %v", err))
 		return
 	}
 	randomString := Tools.GenerateRandomString(6)
 	if len(target) == 0 {
-		result <- fmt.Sprintf("KsubdomainVerify target number is 0")
-		close(result)
+		sendError("KsubdomainVerify target number is 0")
 		return
 	}
 	filename := Tools.CalculateMD5(target[0] + randomString)
@@ -141,8 +149,7 @@ func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout
 
 	err = Tools.WriteLinesToFile(targetPath, &target)
 	if err != nil {
-		result <- fmt.Sprintf("%v", err)
-		close(result)
+		sendError(fmt.Sprintf("KsubdomainVerify write input: %v", err))
 		return
 	}
 	osType := runtime.GOOS
@@ -156,17 +163,74 @@ func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout
 		path = "ksubdomain"
 	}
 	args := ksubdomainVerifyArgs(targetPath, resultPath, resolverPath)
-	cmd := filepath.Join(global.ExtDir, "ksubdomain", path)
-	err = Tools.ExecuteCommandWithTimeout(cmd, args, timeout, externalCtx)
+	command := filepath.Join(global.ExtDir, "ksubdomain", path)
+	ctx, cancel := context.WithTimeout(externalCtx, timeout)
+	defer cancel()
+	logger.SlogInfo(fmt.Sprintf("ExecuteCommandWithTimeout cmd: %v args %v", command, args))
+	started := time.Now()
+	cmd := exec.CommandContext(ctx, command, args...)
+	err = cmd.Run()
+	elapsed := time.Since(started).Round(time.Millisecond)
+	exitCode := -1
+	if cmd.ProcessState != nil {
+		exitCode = cmd.ProcessState.ExitCode()
+	}
+	status := "ok"
+	fileStatus := "not_read"
+	lines := 0
+	defer func() {
+		logger.SlogInfoLocal(fmt.Sprintf("ksubdomain diagnostic: run=%s input=%d exit_code=%d status=%s elapsed=%s result_file=%s raw_lines=%d", filename, len(target), exitCode, status, elapsed, fileStatus, lines))
+	}()
 	if err != nil {
-		result <- fmt.Sprintf("KsubdomainVerify %v", err)
-		close(result)
+		status = "command_error"
+		if ctx.Err() != nil {
+			status = ctx.Err().Error()
+			err = ctx.Err()
+		}
+		sendError(fmt.Sprintf("KsubdomainVerify: %v", err))
 		return
 	}
-	err = Tools.ReadFileLineReader(resultPath, result, externalCtx)
-	if err != nil {
-		result <- fmt.Sprintf("%v", err)
+	file, err := os.Open(resultPath)
+	if os.IsNotExist(err) {
+		fileStatus = "missing"
 		return
+	}
+	if err != nil {
+		fileStatus = "open_error"
+		sendError(fmt.Sprintf("KsubdomainVerify open result: %v", err))
+		return
+	}
+	defer file.Close()
+	fileStatus = "read_ok"
+	lines, err = streamKsubdomainResults(externalCtx, file, result)
+	if err != nil {
+		fileStatus = "read_incomplete"
+		sendError(fmt.Sprintf("KsubdomainVerify read result: %v", err))
+	}
+}
+
+func streamKsubdomainResults(ctx context.Context, input io.Reader, result chan<- string) (int, error) {
+	reader := bufio.NewReader(input)
+	count := 0
+	for {
+		if err := ctx.Err(); err != nil {
+			return count, err
+		}
+		line, err := reader.ReadString('\n')
+		if err != nil && err != io.EOF {
+			return count, err
+		}
+		if len(line) > 0 {
+			select {
+			case result <- strings.TrimSpace(line):
+				count++
+			case <-ctx.Done():
+				return count, ctx.Err()
+			}
+		}
+		if err == io.EOF {
+			return count, nil
+		}
 	}
 }
 
