@@ -36,6 +36,7 @@ type DnsTools struct {
 var DNS *DnsTools
 
 const approvedDNSResolver = "223.5.5.5"
+const ksubdomainBandwidth = "4k"
 
 // DefaultResolvers remains exported for compatibility with existing plugins.
 var DefaultResolvers = []string{"udp:" + approvedDNSResolver + ":53"}
@@ -235,7 +236,7 @@ func streamKsubdomainResults(ctx context.Context, input io.Reader, result chan<-
 }
 
 func ksubdomainVerifyArgs(targetPath, resultPath string, resolverFile ...string) []string {
-	args := []string{"v", "-f", targetPath, "-o", resultPath}
+	args := []string{"v", "-f", targetPath, "-o", resultPath, "-b", ksubdomainBandwidth}
 	if len(resolverFile) > 0 && strings.TrimSpace(resolverFile[0]) != "" {
 		args = append(args, "-r", resolverFile[0])
 	}

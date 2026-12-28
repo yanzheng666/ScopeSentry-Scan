@@ -53,11 +53,11 @@ func TestKsubdomainVerifyArgs(t *testing.T) {
 		{
 			name:         "uses provided resolver file",
 			resolverFile: "/apps/config/resolvers.txt",
-			want:          []string{"v", "-f", "/tmp/targets", "-o", "/tmp/results", "-r", "/apps/config/resolvers.txt"},
+			want:          []string{"v", "-f", "/tmp/targets", "-o", "/tmp/results", "-b", "4k", "-r", "/apps/config/resolvers.txt"},
 		},
 		{
 			name: "omits empty resolver file",
-			want: []string{"v", "-f", "/tmp/targets", "-o", "/tmp/results"},
+			want: []string{"v", "-f", "/tmp/targets", "-o", "/tmp/results", "-b", "4k"},
 		},
 	}
 
