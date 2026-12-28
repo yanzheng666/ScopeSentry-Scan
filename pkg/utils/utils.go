@@ -152,7 +152,7 @@ func (t *UtilTools) GetSystemUsage() (int, float64) {
 	// 获取CPU使用率
 	percent, err := cpu.Percent(3*time.Second, false)
 	if err != nil {
-		logger.SlogErrorLocal(fmt.Sprintf("Failed to get CPU usage:", err))
+		logger.SlogErrorLocal(fmt.Sprintf("Failed to get CPU usage: %v", err))
 		return 0, 0
 	}
 	cpuNum := 0
@@ -163,7 +163,7 @@ func (t *UtilTools) GetSystemUsage() (int, float64) {
 	memInfo, err := mem.VirtualMemory()
 	if err != nil {
 		fmt.Println("Failed to get memory usage:", err)
-		logger.SlogErrorLocal(fmt.Sprintf("Failed to get memory usage:", err))
+		logger.SlogErrorLocal(fmt.Sprintf("Failed to get memory usage: %v", err))
 		return 0, 0
 	}
 	return cpuNum, memInfo.UsedPercent
@@ -1466,7 +1466,7 @@ func (t *UtilTools) CompressAndEncodeScreenshot(screenshotBytes []byte, scaleFac
 	// 使用 image.DecodeConfig 获取图像类型和尺寸，不加载整个图片
 	config, _, err := image.DecodeConfig(bytes.NewReader(screenshotBytes))
 	if err != nil {
-		logger.SlogWarn(fmt.Sprintf("Error getting image config:", err))
+		logger.SlogWarn(fmt.Sprintf("Error getting image config: %v", err))
 		return base64.StdEncoding.EncodeToString(screenshotBytes) // 返回原始 Base64 编码
 	}
 
@@ -1477,7 +1477,7 @@ func (t *UtilTools) CompressAndEncodeScreenshot(screenshotBytes []byte, scaleFac
 	// 解码并处理图片的流式操作
 	img, imgType, err := image.Decode(bytes.NewReader(screenshotBytes))
 	if err != nil {
-		logger.SlogWarn(fmt.Sprintf("Error decoding image:", err))
+		logger.SlogWarn(fmt.Sprintf("Error decoding image: %v", err))
 		return base64.StdEncoding.EncodeToString(screenshotBytes) // 返回原始 Base64 编码
 	}
 
@@ -1490,18 +1490,18 @@ func (t *UtilTools) CompressAndEncodeScreenshot(screenshotBytes []byte, scaleFac
 		// 使用有损压缩
 		err = jpeg.Encode(&buf, compressedImg, nil)
 		if err != nil {
-			logger.SlogWarn(fmt.Sprintf("Error encoding JPEG image:", err))
+			logger.SlogWarn(fmt.Sprintf("Error encoding JPEG image: %v", err))
 			return base64.StdEncoding.EncodeToString(buf.Bytes()) // 错误时返回 Base64 编码
 		}
 	case "png":
 		// 使用无损压缩
 		err = png.Encode(&buf, compressedImg)
 		if err != nil {
-			logger.SlogWarn(fmt.Sprintf("Error encoding PNG image:", err))
+			logger.SlogWarn(fmt.Sprintf("Error encoding PNG image: %v", err))
 			return base64.StdEncoding.EncodeToString(buf.Bytes()) // 错误时返回 Base64 编码
 		}
 	default:
-		logger.SlogWarn(fmt.Sprintf("Unsupported image format:", imgType))
+		logger.SlogWarn(fmt.Sprintf("Unsupported image format: %v", imgType))
 		return base64.StdEncoding.EncodeToString(buf.Bytes()) // 默认返回 Base64 编码
 	}
 

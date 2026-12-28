@@ -107,17 +107,17 @@ func (p *Plugin) GetModule() string {
 func (p *Plugin) Install() error {
 	ksubdomainPath := filepath.Join(global.ExtDir, "ksubdomain")
 	if err := os.MkdirAll(ksubdomainPath, os.ModePerm); err != nil {
-		logger.SlogError(fmt.Sprintf("Failed to create ksubdomain folder:", err))
+		logger.SlogError(fmt.Sprintf("Failed to create ksubdomain folder: %v", err))
 		return err
 	}
 	targetPath := filepath.Join(ksubdomainPath, "target")
 	if err := os.MkdirAll(targetPath, os.ModePerm); err != nil {
-		logger.SlogError(fmt.Sprintf("Failed to create targetPath folder:", err))
+		logger.SlogError(fmt.Sprintf("Failed to create targetPath folder: %v", err))
 		return err
 	}
 	resultPath := filepath.Join(ksubdomainPath, "result")
 	if err := os.MkdirAll(resultPath, os.ModePerm); err != nil {
-		logger.SlogError(fmt.Sprintf("Failed to create resultPath folder:", err))
+		logger.SlogError(fmt.Sprintf("Failed to create resultPath folder: %v", err))
 		return err
 	}
 	osType := runtime.GOOS
