@@ -1,0 +1,50 @@
+name: Build offline ScopeSentry scan image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.6
+
+      - name: Test and build scanner
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go test ./pkg/utils ./modules/subdomainscan/ksubdomain
+          mkdir -p image-context
+          go build -trimpath -ldflags="-s -w" \
+            -o image-context/ScopeSentry-Scan ./cmd/ScopeSentry/main.go
+
+      - name: Build image from existing runtime image
+        run: |
+          docker pull --platform linux/amd64 autumn27/scopesentry-scan:latest
+          docker build --platform linux/amd64 -t scopesentry-scan:local-r223 -f- image-context <<'EOF'
+          FROM autumn27/scopesentry-scan:latest
+          COPY --chmod=0755 ScopeSentry-Scan /apps/ScopeSentry-Scan
+          EOF
+
+      - name: Export image and checksum
+        run: |
+          mkdir -p artifact
+          docker save scopesentry-scan:local-r223 | gzip > artifact/scopesentry-scan-local-r223.tar.gz
+          cd artifact
+          sha256sum scopesentry-scan-local-r223.tar.gz > SHA256SUMS
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: scopesentry-scan-linux-amd64
+          path: artifact/
+          compression-level: 0

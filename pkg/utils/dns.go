@@ -18,6 +18,8 @@ import (
 	"github.com/projectdiscovery/gologger"
 	"github.com/projectdiscovery/retryabledns"
 	"math"
+	"net"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -121,7 +123,13 @@ func (d *DnsTools) DNSdataToSubdomainResult(dnsData *retryabledns.DNSData) types
 }
 
 // KsubdomainVerify 利用Ksubdomain对域名进行验证
-func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout time.Duration, externalCtx context.Context) {
+func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout time.Duration, externalCtx context.Context, resolverFile ...string) {
+	resolverPath, err := ksubdomainResolverFile(resolverFile...)
+	if err != nil {
+		result <- fmt.Sprintf("KsubdomainVerify resolver configuration error: %v", err)
+		close(result)
+		return
+	}
 	randomString := Tools.GenerateRandomString(6)
 	if len(target) == 0 {
 		result <- fmt.Sprintf("KsubdomainVerify target number is 0")
@@ -134,7 +142,7 @@ func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout
 	defer Tools.DeleteFile(targetPath)
 	defer Tools.DeleteFile(resultPath)
 
-	err := Tools.WriteLinesToFile(targetPath, &target)
+	err = Tools.WriteLinesToFile(targetPath, &target)
 	if err != nil {
 		result <- fmt.Sprintf("%v", err)
 		close(result)
@@ -150,7 +158,7 @@ func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout
 	default:
 		path = "ksubdomain"
 	}
-	args := []string{"v", "-f", targetPath, "-o", resultPath}
+	args := ksubdomainVerifyArgs(targetPath, resultPath, resolverPath)
 	cmd := filepath.Join(global.ExtDir, "ksubdomain", path)
 	err = Tools.ExecuteCommandWithTimeout(cmd, args, timeout, externalCtx)
 	if err != nil {
@@ -163,6 +171,42 @@ func (d *DnsTools) KsubdomainVerify(target []string, result chan string, timeout
 		result <- fmt.Sprintf("%v", err)
 		return
 	}
+}
+
+func ksubdomainVerifyArgs(targetPath, resultPath string, resolverFile ...string) []string {
+	args := []string{"v", "-f", targetPath, "-o", resultPath}
+	if len(resolverFile) > 0 && strings.TrimSpace(resolverFile[0]) != "" {
+		args = append(args, "-r", resolverFile[0])
+	}
+	return args
+}
+
+func ksubdomainResolverFile(resolverFile ...string) (string, error) {
+	path := strings.TrimSpace(os.Getenv("KSUBDOMAIN_RESOLVER_FILE"))
+	if len(resolverFile) > 0 && strings.TrimSpace(resolverFile[0]) != "" {
+		path = strings.TrimSpace(resolverFile[0])
+	}
+	if path == "" {
+		path = "/apps/config/resolvers.txt"
+	}
+
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", fmt.Errorf("resolver file %q: %w", path, err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("resolver path %q is not a regular file", path)
+	}
+
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("read resolver file %q: %w", path, err)
+	}
+	resolvers := strings.Fields(string(content))
+	if len(resolvers) != 1 || net.ParseIP(resolvers[0]) == nil || resolvers[0] != "223.5.5.5" {
+		return "", fmt.Errorf("resolver file %q must contain only the approved resolver 223.5.5.5", path)
+	}
+	return path, nil
 }
 
 // KsubdomainResultToStruct 将ksubdomain执行的结果转为SubdomainResult结构

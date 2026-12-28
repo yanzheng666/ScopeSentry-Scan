@@ -191,13 +191,12 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 		//logger.SlogError(fmt.Sprintf("%v error: %v input is not a string\n", p.Name, input))
 		return nil, errors.New("input is not a string")
 	}
-	wildcardSubdomainResults := wildcardDNSRecords(target)
-	wildcardDNSRecordsLen := len(wildcardSubdomainResults)
 	parameter := p.GetParameter()
 	var subfile string
+	var resolverFile string
 	executionTimeout := 60
 	if parameter != "" {
-		args, err := utils.Tools.ParseArgs(parameter, "subfile", "et")
+		args, err := utils.Tools.ParseArgs(parameter, "subfile", "et", "r")
 		if err != nil {
 		} else {
 			for key, value := range args {
@@ -207,6 +206,8 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 						subfile = value
 					case "et":
 						executionTimeout, _ = strconv.Atoi(value)
+					case "r":
+						resolverFile = value
 					}
 				}
 
@@ -216,6 +217,8 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 		logger.SlogError(fmt.Sprintf("ksubdomain 运行失败: 没有提供子域名字典，请查看任务配置"))
 		return nil, nil
 	}
+	wildcardSubdomainResults := wildcardDNSRecords(target, resolverFile)
+	wildcardDNSRecordsLen := len(wildcardSubdomainResults)
 	ctx := contextmanager.GlobalContextManagers.GetContext(p.GetTaskId())
 	subfile = filepath.Join(global.DictPath, subfile)
 	subDictChan := make(chan string, 10)
@@ -235,7 +238,7 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 	rawSubdomain = append(rawSubdomain, target)
 	// 拼接完子域名之后开始运行验证子域名
 	subdomainVerificationResult := make(chan string, 100)
-	go utils.DNS.KsubdomainVerify(rawSubdomain, subdomainVerificationResult, time.Duration(executionTimeout)*time.Minute, ctx)
+	go utils.DNS.KsubdomainVerify(rawSubdomain, subdomainVerificationResult, time.Duration(executionTimeout)*time.Minute, ctx, resolverFile)
 	verificationCount := 0
 	// 读取结果
 	for result := range subdomainVerificationResult {
@@ -264,7 +267,7 @@ func (p *Plugin) Execute(input interface{}) (interface{}, error) {
 	return nil, nil
 }
 
-func wildcardDNSRecords(domain string) []string {
+func wildcardDNSRecords(domain string, resolverFile ...string) []string {
 	targets := []string{}
 	for i := 0; i < 3; i++ {
 		dotIndex := strings.Index(domain, "*.")
@@ -275,7 +278,7 @@ func wildcardDNSRecords(domain string) []string {
 		targets = append(targets, subdomain)
 	}
 	subdomainVerificationResult := make(chan string, 1)
-	go utils.DNS.KsubdomainVerify(targets, subdomainVerificationResult, 1*time.Hour, context.Background())
+	go utils.DNS.KsubdomainVerify(targets, subdomainVerificationResult, 1*time.Hour, context.Background(), resolverFile...)
 	var results []string
 	// 读取结果
 	for result := range subdomainVerificationResult {
